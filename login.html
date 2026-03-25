@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Acceso Seguro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+
+<body class="bg-gray-100 flex items-center justify-center h-screen">
+
+    <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-md border-t-8 border-blue-900">
+        <h2 class="text-3xl font-bold mb-2 text-center text-blue-900 uppercase tracking-tighter">Acceso</h2>
+        <p class="text-center text-gray-400 text-sm mb-8 font-medium">Panel de Gestión - Congregación Rosales</p>
+
+        <div class="space-y-4">
+            <div>
+                <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Correo Electrónico</label>
+                <input type="email" id="email" placeholder="ejemplo@correo.com"
+                    class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Contraseña</label>
+                <input type="password" id="password" placeholder="••••••••"
+                    class="w-full p-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+            </div>
+
+            <button onclick="iniciarSesion()" id="btn-entrar"
+                class="w-full bg-blue-900 text-white p-4 rounded-lg font-bold hover:bg-blue-800 shadow-lg transition transform active:scale-95">
+                INGRESAR AL SISTEMA
+            </button>
+        </div>
+
+        <p id="mensaje" class="mt-6 text-center text-red-500 font-bold text-sm h-5"></p>
+
+        <div class="mt-8 text-center">
+            <a href="index.html" class="text-blue-900 text-xs font-bold hover:underline">← Volver al Inicio Público</a>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURACIÓN DE CONEXIÓN ---
+        const URL_PROYECTO = 'https://gichljmjensilvvmrfrc.supabase.co';
+        const CLAVE_ANONIMA = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdpY2hsam1qZW5zaWx2dm1yZnJjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQwMTgwNTMsImV4cCI6MjA4OTU5NDA1M30.FnkphdiCsnX0uFPwzlOH7IBr6ORacCiB-KA786tc5ac';
+
+        // TU CORREO DE ADMINISTRADOR (Cámbialo si usas otro)
+        const CORREO_ADMIN = 'biomagnetismomedicogb@gmail.com';
+
+        const miConexion = supabase.createClient(URL_PROYECTO, CLAVE_ANONIMA);
+
+        async function iniciarSesion() {
+            const emailInput = document.getElementById('email').value;
+            const passwordInput = document.getElementById('password').value;
+            const mensajeError = document.getElementById('mensaje');
+            const btn = document.getElementById('btn-entrar');
+
+            if (!emailInput || !passwordInput) {
+                mensajeError.innerText = "Por favor, completa todos los campos.";
+                return;
+            }
+
+            mensajeError.innerText = "Verificando credenciales...";
+            btn.disabled = true;
+            btn.innerText = "CARGANDO...";
+
+            try {
+                const { data, error } = await miConexion.auth.signInWithPassword({
+                    email: emailInput,
+                    password: passwordInput,
+                });
+
+                if (error) {
+                    mensajeError.innerText = "Error: " + error.message;
+                    btn.disabled = false;
+                    btn.innerText = "INGRESAR AL SISTEMA";
+                } else {
+                    // EXITOSO: Decidir a dónde enviarlo
+                    const userEmail = data.user.email;
+
+                    if (userEmail === CORREO_ADMIN) {
+                        // Es el Jefe
+                        window.location.href = 'admin.html';
+                    } else {
+                        // Es un Colaborador / Editor
+                        window.location.href = 'editor.html';
+                    }
+                }
+            } catch (err) {
+                mensajeError.innerText = "Error crítico de conexión.";
+                btn.disabled = false;
+                btn.innerText = "INGRESAR AL SISTEMA";
+            }
+        }
+    </script>
+</body>
+
+</html>

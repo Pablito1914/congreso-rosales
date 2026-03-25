@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel de Editor - Congreso Rosales</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+
+<body class="bg-gray-100 p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto">
+        <div
+            class="flex justify-between items-center mb-8 bg-white p-5 rounded-xl shadow-md border-l-8 border-orange-500">
+            <div>
+                <h2 class="text-xl font-bold text-orange-600 uppercase tracking-tighter">Panel de Colaborador</h2>
+                <p id="user-email" class="text-[10px] text-gray-400 font-bold italic"></p>
+            </div>
+            <button onclick="cerrarSesion()"
+                class="bg-gray-200 text-gray-600 px-4 py-2 rounded-lg text-xs font-bold hover:bg-red-100 hover:text-red-600 transition">SALIR</button>
+        </div>
+
+        <h3 class="font-black mb-6 text-gray-400 uppercase text-xs tracking-widest">Tus asignaciones para subir PDF:
+        </h3>
+
+        <div id="lista-asignada" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <p id="cargando" class="text-center col-span-full py-10 text-blue-500 font-bold animate-bounce">Verificando
+                tus permisos...</p>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURACIÓN (DEBE SER IGUAL A LOGIN Y ADMIN) ---
+        const URL_PROYECTO = 'https://gichljmjensilvvmrfrc.supabase.co';
+        const CLAVE_ANONIMA = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdpY2hsam1qZW5zaWx2dm1yZnJjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQwMTgwNTMsImV4cCI6MjA4OTU5NDA1M30.FnkphdiCsnX0uFPwzlOH7IBr6ORacCiB-KA786tc5ac';
+
+        const miConexion = supabase.createClient(URL_PROYECTO, CLAVE_ANONIMA);
+
+        async function cargarAsignaciones() {
+            try {
+                // 1. Verificar quién está logueado
+                const { data: { user }, error: userError } = await miConexion.auth.getUser();
+
+                if (userError || !user) {
+                    console.log("No hay sesión activa");
+                    window.location.href = 'login.html';
+                    return;
+                }
+
+                document.getElementById('user-email').innerText = "Conectado como: " + user.email;
+
+                // 2. Traer SOLO los registros donde el editor_asignado coincida exactamente con el email del logueado
+                const { data, error } = await miConexion
+                    .from('graficos_datos')
+                    .select('*')
+                    .eq('editor_asignado', user.email);
+
+                if (error) throw error;
+
+                const lista = document.getElementById('lista-asignada');
+                lista.innerHTML = '';
+
+                if (data.length === 0) {
+                    lista.innerHTML = `
+                        <div class="col-span-full bg-white p-10 rounded-xl text-center shadow">
+                            <p class="text-gray-400 italic">No tienes archivos asignados todavía.</p>
+                            <p class="text-[10px] mt-2 text-blue-500">Contacta al administrador para que te asigne registros.</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                data.forEach(item => {
+                    const tienePdf = item.url_doc ? true : false;
+
+                    lista.innerHTML += `
+                        <div class="bg-white p-5 rounded-2xl shadow-lg border-b-4 ${tienePdf ? 'border-green-500' : 'border-red-400'}">
+                            <img src="${item.url_imagen}" class="w-full h-40 object-cover rounded-xl mb-4">
+                            <h3 class="font-bold text-gray-800 uppercase text-sm mb-1">${item.nombre_dato}</h3>
+                            <p class="text-[10px] mb-4 ${tienePdf ? 'text-green-600 font-bold' : 'text-red-500 font-bold'}">
+                                ${tienePdf ? '✅ PDF YA ESTÁ SUBIDO' : '❌ FALTA SUBIR PDF'}
+                            </p>
+                            
+                            <div class="space-y-3">
+                                <label class="block text-[9px] font-black text-gray-400 uppercase">Subir/Cambiar PDF:</label>
+                                <input type="file" id="pdf-${item.id}" accept="application/pdf" class="text-[10px] w-full border p-2 rounded-lg bg-gray-50">
+                                <button onclick="subirPdfEditor(${item.id}, 'pdf-${item.id}')" id="btn-${item.id}" 
+                                        class="w-full bg-orange-500 text-white py-3 rounded-xl font-bold text-xs hover:bg-orange-600 shadow-md transition">
+                                    GUARDAR DOCUMENTO
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                });
+
+            } catch (err) {
+                console.error("Error en el panel de editor:", err);
+                // Si hay un error crítico, avisar antes de sacar al login
+                alert("Error de permisos o conexión.");
+                window.location.href = 'login.html';
+            }
+        }
+
+        async function subirPdfEditor(id, inputId) {
+            const archivo = document.getElementById(inputId).files[0];
+            const btn = document.getElementById('btn-' + id);
+
+            if (!archivo) {
+                alert("Por favor, selecciona un archivo PDF primero.");
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerText = "SUBIENDO...";
+
+            try {
+                const nombreArchivo = `${Date.now()}-colab-${archivo.name}`;
+                const { data: upData, error: upError } = await miConexion.storage
+                    .from('imagenes-congreso')
+                    .upload(nombreArchivo, archivo);
+
+                if (upError) throw upError;
+
+                const { data: urlData } = miConexion.storage.from('imagenes-congreso').getPublicUrl(nombreArchivo);
+
+                const { error: updateError } = await miConexion
+                    .from('graficos_datos')
+                    .update({ url_doc: urlData.publicUrl })
+                    .eq('id', id);
+
+                if (updateError) throw updateError;
+
+                alert("¡Documento guardado con éxito!");
+                location.reload();
+
+            } catch (err) {
+                alert("Error al subir: " + err.message);
+                btn.disabled = false;
+                btn.innerText = "REINTENTAR";
+            }
+        }
+
+        function cerrarSesion() {
+            miConexion.auth.signOut().then(() => {
+                window.location.href = 'login.html';
+            });
+        }
+
+        // Ejecutar al cargar
+        cargarAsignaciones();
+    </script>
+</body>
+
+</html>
